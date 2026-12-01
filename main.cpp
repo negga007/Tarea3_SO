@@ -31,6 +31,7 @@ vector<Archivo> archivos;
 pthread_mutex_t cerrojo = PTHREAD_MUTEX_INITIALIZER;
 bool terminar = false;
 int siguiente_id = 0;
+int eliminados = 0;
 
 // pregunta los 5 datos
 void leer_parametros(Parametros &p) {
@@ -203,6 +204,129 @@ bool asignar(Parametros &p, vector<int> &disco, Archivo &a) {
     return asignar_indexada(disco, a, datos, indices);
 }
 
+// cuenta los bloques libres
+long contar_libres() {
+    long libres = 0;
+
+    for (auto b : disco) {
+        if (b == -1) {
+            libres++;
+        }
+    }
+
+    return libres;
+}
+
+// imprime un rango tipo 11-14, o un solo bloque
+void imprimir_rango(int inicio, int fin) {
+    if (inicio == fin) {
+        cout << " " << inicio;
+    } else {
+        cout << " " << inicio << "-" << fin;
+    }
+}
+
+// imprime la lista como rangos, 11 12 13 14 sale como 11-14
+void imprimir_rangos(const vector<int> &lista) {
+    if (lista.empty()) {
+        cout << " ninguno";
+        return;
+    }
+
+    int inicio = lista[0];
+    int anterior = lista[0];
+
+    for (auto b : lista) {
+        if (b != anterior && b != anterior + 1) {
+            imprimir_rango(inicio, anterior);
+            inicio = b;
+        }
+        anterior = b;
+    }
+    imprimir_rango(inicio, anterior);
+}
+
+// sapear el disco
+void mostrar_estado() {
+    vector<int> libres;
+    long seguidos = 0;
+    long mayor_hueco = 0;
+
+    for (long i = 0; i < (long)disco.size(); i++) {
+        if (disco[i] == -1) {
+            libres.push_back(i);
+            seguidos++;
+            if (seguidos > mayor_hueco) {
+                mayor_hueco = seguidos;
+            }
+        } else {
+            seguidos = 0;
+        }
+    }
+
+    cout << "---- estado del disco ----" << endl;
+    cout << "Bloques totales: " << disco.size() << " (de " << p.bloque_kb << " KB)" << endl;
+    cout << "Bloques ocupados: " << disco.size() - libres.size() << endl;
+    cout << "Bloques libres: " << libres.size() << ", el hueco libre mas grande es de " << mayor_hueco << endl;
+    cout << "Libres en:";
+    imprimir_rangos(libres);
+    cout << endl;
+
+    cout << "Archivos en el disco: " << archivos.size() << endl;
+    for (const auto &a : archivos) {
+        long usados = a.bloques.size() + a.indices.size();
+
+        cout << "Archivo " << a.id << ": " << a.tamano_kb << " KB, usa " << usados
+             << " bloques (" << usados * p.bloque_kb << " KB en disco)" << endl;
+        cout << "   datos:";
+        imprimir_rangos(a.bloques);
+        cout << endl;
+        if (!a.indices.empty()) {
+            cout << "   indice:";
+            imprimir_rangos(a.indices);
+            cout << endl;
+        }
+    }
+}
+
+// espera n seg pero se corta si ya termino todo
+void esperar(int seg) {
+    for (int i = 0; i < seg && !terminar; i++) {
+        sleep(1);
+    }
+}
+
+// desde los 30 seg borra un archivo al azar cada 5 seg
+void* hilo_eliminacion(void *) {
+    esperar(30);
+
+    while (!terminar) {
+        pthread_mutex_lock(&cerrojo);
+
+        if (!archivos.empty()) {
+            int pos = rand() % archivos.size();
+            Archivo a = archivos[pos];
+
+            for (auto b : a.bloques) {
+                disco[b] = -1;
+            }
+            for (auto b : a.indices) {
+                disco[b] = -1;
+            }
+
+            archivos.erase(archivos.begin() + pos);
+            eliminados++;
+            cout << "Archivo " << a.id << " eliminado (" << a.tamano_kb << " KB) | libres: "
+                 << contar_libres() << " de " << disco.size() << endl;
+        }
+        pthread_mutex_unlock(&cerrojo);
+
+        esperar(5);
+    }
+
+    return NULL;
+}
+
 // crea un archivo cada 2 seg
 void* hilo_creacion(void *) {
     while (!terminar) {
@@ -213,8 +337,9 @@ void* hilo_creacion(void *) {
 
         if (asignar(p, disco, temp)) {
             archivos.push_back(temp);
-            cout << "Archivo " << temp.id << " creado (" << temp.tamano_kb << " KB)" << endl;
-            siguiente_id++;
+            cout << "Archivo " << temp.id << " creado (" << temp.tamano_kb << " KB, usa "
+                 << temp.bloques.size() + temp.indices.size() << " bloques) | libres: "
+                 << contar_libres() << " de " << disco.size() << endl;            siguiente_id++;
         } else {
             cout << "No cupo el archivo " << temp.id << ", fin" << endl;
             terminar = true;
@@ -256,35 +381,15 @@ int main() {
     srand(time(NULL));
 
     pthread_t creador;
+    pthread_t eliminador;
     pthread_create(&creador, NULL, hilo_creacion, NULL);
+    pthread_create(&eliminador, NULL, hilo_eliminacion, NULL);
     pthread_join(creador, NULL);
-
-    // cuentar libres
-    long libres = 0;
-    for (auto b : disco) {
-        if (b == -1) {
-            libres++;
-        }
-    }
-
-    cout << "Bloques totales: " << total_bloques << ", libres: " << libres << endl;
-
-    for (const auto &a : archivos) {
-        cout << "Archivo " << a.id << ": " << a.tamano_kb << " KB";
-        if (!a.indices.empty()) {
-            cout << ", indice:";
-            for (auto b : a.indices) {
-                cout << " " << b;
-            }
-        }
-        cout << ", bloques:";
-        for (auto b : a.bloques) {
-            cout << " " << b;
-        }
-        cout << endl;
-    }
+    pthread_join(eliminador, NULL);
 
 
+    mostrar_estado();
+    cout << "Creados: " << siguiente_id << ", eliminados: " << eliminados << endl;
 
     return 0;
 }
