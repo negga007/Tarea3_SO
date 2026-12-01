@@ -17,7 +17,11 @@ struct Archivo {
     int id;
     long tamano_kb;
     vector<int> bloques;
+    vector<int> indices;
 };
+
+// peso pntero
+const long TAM_PUNTERO = 4;
 
 // pregunta los 5 datos
 void leer_parametros(Parametros &p) {
@@ -108,6 +112,72 @@ bool asignar_contigua(vector<int> &disco, Archivo &a, long n) {
     return true;
 }
 
+// bloques en enlazada, el puntero se come 4 bytes
+long bloques_necesarios_enlazada(long tamano_kb, long bloque_kb) {
+    long tamano_bytes = tamano_kb * 1024;
+    long util_bytes = bloque_kb * 1024 - TAM_PUNTERO;
+
+    return (tamano_bytes + util_bytes - 1) / util_bytes;
+}
+
+// agarra los primeros n bloques libre
+bool asignar_enlazada(vector<int> &disco, Archivo &a, long n) {
+    long libres = 0;
+
+    for (auto b : disco) {
+        if (b == -1) {
+            libres++;
+        }
+    }
+    if (libres < n) {
+        return false;
+    }
+
+    for (long i = 0; i < (long)disco.size() && (long)a.bloques.size() < n; i++) {
+        if (disco[i] == -1) {
+            disco[i] = a.id;
+            a.bloques.push_back(i);
+        }
+    }
+
+    return true;
+}
+
+// bloques indice pa n datos
+long bloques_indice_necesarios(long datos, long bloque_kb) {
+    long cabe = bloque_kb * 1024 / TAM_PUNTERO;
+
+    return (datos + cabe - 1) / cabe;
+}
+
+// primero los de indice, despues los de datos
+bool asignar_indexada(vector<int> &disco, Archivo &a, long n_datos, long n_indices) {
+    long libres = 0;
+    long total = n_datos + n_indices;
+
+    for (auto b : disco) {
+        if (b == -1) {
+            libres++;
+        }
+    }
+    if (libres < total) {
+        return false;
+    }
+
+    for (long i = 0; i < (long)disco.size() && (long)(a.indices.size() + a.bloques.size()) < total; i++) {
+        if (disco[i] == -1) {
+            disco[i] = a.id;
+            if ((long)a.indices.size() < n_indices) {
+                a.indices.push_back(i);
+            } else {
+                a.bloques.push_back(i);
+            }
+        }
+    }
+
+    return true;
+}
+
 int main() {
     Parametros p;
 
@@ -131,23 +201,30 @@ int main() {
     }    
 
     cout << "Leido: " << p.disco_mb << " MB, bloque " << p.bloque_kb << " KB, "
-         << p.mecanismo << ", archivos de " << p.archivo_min_kb << " a "
-         << p.archivo_max_kb << " KB" << endl;
+        << p.mecanismo << ", archivos de " << p.archivo_min_kb << " a "
+        << p.archivo_max_kb << " KB" << endl;
 
     long total_bloques = (p.disco_mb * 1024) / p.bloque_kb;
     vector<int> disco(total_bloques, -1);
 
     vector<Archivo> archivos;
 
-        // prueba temp
     srand(time(NULL));
+    disco[3] = 99;
+    disco[10] = 99;
 
     for (int i = 0; i < 3; i++) {
         Archivo temp = crear_archivo(p, i);
-        long n = bloques_necesarios(temp.tamano_kb, p.bloque_kb);
+        long datos = bloques_necesarios(temp.tamano_kb, p.bloque_kb);
+        long indices = bloques_indice_necesarios(datos, p.bloque_kb);
 
-        if (asignar_contigua(disco, temp, n)) {
+        if (asignar_indexada(disco, temp, datos, indices)) {
             archivos.push_back(temp);
+            cout << "Archivo " << temp.id << "( indexada): "<<": bloque indice:";
+            for (auto b : temp.indices) {
+                cout << " " << b;
+            }
+            cout << endl;
         } else {
             cout << "No cupo el archivo " << temp.id << endl;
         }
