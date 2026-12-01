@@ -1,5 +1,7 @@
 #include <iostream>
 #include <string>
+#include <vector>
+
 
 using namespace std;
 
@@ -11,7 +13,13 @@ struct Parametros {
     long archivo_max_kb;
 };
 
-// pedidura de los  5 datos
+struct Archivo {
+    int id;
+    long tamano_kb;
+    vector<int> bloques;
+};
+
+// pregunta los 5 datos
 void leer_parametros(Parametros &p) {
     cout << "Tamaño del disco (MB): ";
     cin >> p.disco_mb;
@@ -26,7 +34,7 @@ void leer_parametros(Parametros &p) {
 }
 
 // revisa q los datos tengan sentido, devuelve false si algo esta malo
-bool validar_parametros(Parametros &p) {
+bool validar_parametros(Parametros &p){
     long disco_kb = p.disco_mb * 1024;
 
     if (p.disco_mb <= 0 || p.bloque_kb <= 0) {
@@ -78,6 +86,29 @@ int main() {
     cout << "Leido: " << p.disco_mb << " MB, bloque " << p.bloque_kb << " KB, "
          << p.mecanismo << ", archivos de " << p.archivo_min_kb << " a "
          << p.archivo_max_kb << " KB" << endl;
+
+    long total_bloques = (p.disco_mb * 1024) / p.bloque_kb;
+    vector<int> disco(total_bloques, -1);
+
+    vector<Archivo> archivos;
+
+    // cuento los libres, al inicio deberian ser todos
+    long libres = 0;
+    for (auto b : disco) {
+        if (b == -1) {
+            libres++;
+        }
+    }
+
+    cout << "Bloques totales: " << total_bloques << ", libres: " << libres << endl;
+
+    for (const auto &a : archivos) {
+        cout << "Archivo " << a.id << ": " << a.tamano_kb << " KB, bloques:";
+        for (auto b : a.bloques) {
+            cout << " " << b;
+        }
+        cout << endl;
+    }
 
     return 0;
 }
