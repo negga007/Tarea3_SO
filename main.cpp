@@ -1,6 +1,8 @@
 #include <iostream>
 #include <string>
 #include <vector>
+#include <pthread.h>
+#include <unistd.h>
 #include <cstdlib>
 #include <ctime>
 using namespace std;
@@ -22,6 +24,13 @@ struct Archivo {
 
 // peso pntero
 const long TAM_PUNTERO = 4;
+// compartido entre hilos
+Parametros p;
+vector<int> disco;
+vector<Archivo> archivos;
+pthread_mutex_t cerrojo = PTHREAD_MUTEX_INITIALIZER;
+bool terminar = false;
+int siguiente_id = 0;
 
 // pregunta los 5 datos
 void leer_parametros(Parametros &p) {
@@ -194,8 +203,29 @@ bool asignar(Parametros &p, vector<int> &disco, Archivo &a) {
     return asignar_indexada(disco, a, datos, indices);
 }
 
+// crea un archivo cada 2 seg
+void* hilo_creacion(void *) {
+    while (!terminar) {
+        sleep(2);
+
+        pthread_mutex_lock(&cerrojo);
+        Archivo temp = crear_archivo(p, siguiente_id);
+
+        if (asignar(p, disco, temp)) {
+            archivos.push_back(temp);
+            cout << "Archivo " << temp.id << " creado (" << temp.tamano_kb << " KB)" << endl;
+            siguiente_id++;
+        } else {
+            cout << "No cupo el archivo " << temp.id << ", fin" << endl;
+            terminar = true;
+        }
+        pthread_mutex_unlock(&cerrojo);
+    }
+
+    return NULL;
+}
+
 int main() {
-    Parametros p;
 
     bool flojera = false;
     cout << "estas con flojera? (1=si, 0=no): ";
@@ -214,33 +244,20 @@ int main() {
 
     if (!validar_parametros(p)) {
         return 1;
-    }    
+    }
 
     cout << "Leido: " << p.disco_mb << " MB, bloque " << p.bloque_kb << " KB, "
         << p.mecanismo << ", archivos de " << p.archivo_min_kb << " a "
         << p.archivo_max_kb << " KB" << endl;
 
     long total_bloques = (p.disco_mb * 1024) / p.bloque_kb;
-    vector<int> disco(total_bloques, -1);
-
-    vector<Archivo> archivos;
+    disco.assign(total_bloques, -1);
 
     srand(time(NULL));
-    disco[3] = 99;
-    disco[10] = 99;
 
-
-    //prueba de 3 archivos
-    for (int i = 0; i < 3; i++) {
-        Archivo temp = crear_archivo(p, i);
-
-        if (asignar(p, disco, temp)) {
-            archivos.push_back(temp);
-            cout << "Archivo " << temp.id << " (" << p.mecanismo << "): " << temp.tamano_kb << " KB" << endl;
-        } else {
-            cout << "No cupo el archivo " << temp.id << endl;
-        }
-    }
+    pthread_t creador;
+    pthread_create(&creador, NULL, hilo_creacion, NULL);
+    pthread_join(creador, NULL);
 
     // cuentar libres
     long libres = 0;
