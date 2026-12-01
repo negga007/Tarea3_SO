@@ -1,8 +1,8 @@
 #include <iostream>
 #include <string>
 #include <vector>
-
-
+#include <cstdlib>
+#include <ctime>
 using namespace std;
 
 struct Parametros {
@@ -33,7 +33,7 @@ void leer_parametros(Parametros &p) {
     cin >> p.archivo_max_kb;
 }
 
-// revisa q los datos tengan sentido, devuelve false si algo esta malo
+// revisa q los datos tengan sentido
 bool validar_parametros(Parametros &p){
     long disco_kb = p.disco_mb * 1024;
 
@@ -56,6 +56,53 @@ bool validar_parametros(Parametros &p){
     if (p.archivo_max_kb > disco_kb) {
         cout << "Error: el archivo mas grande no cabe en el disco" << endl;
         return false;
+    }
+
+    return true;
+}
+
+// calcula cuantos bloques ocupa un archivo, redondeando pa arriba
+long bloques_necesarios(long tamano_kb, long bloque_kb) {
+    return (tamano_kb + bloque_kb - 1) / bloque_kb;
+}
+
+// crea un archivo con tamaño al azar
+Archivo crear_archivo(Parametros &p, int id) {
+    Archivo temp;
+    temp.id = id;
+    temp.tamano_kb = p.archivo_min_kb + rand() % (p.archivo_max_kb - p.archivo_min_kb + 1);
+    return temp;
+}
+
+// busca el primer hueco de n bloques libres seguidos o -1 si no hay
+long buscar_hueco(vector<int> &disco, long n) {
+    long seguidos = 0;
+
+    for (long i = 0; i < (long)disco.size(); i++) {
+        if (disco[i] == -1) {
+            seguidos++;
+        } else {
+            seguidos = 0;
+        }
+        if (seguidos == n) {
+            return i - n + 1;
+        }
+    }
+
+    return -1;
+}
+
+// mete el archivo en n bloques seguidos sino false
+bool asignar_contigua(vector<int> &disco, Archivo &a, long n) {
+    long inicio = buscar_hueco(disco, n);
+
+    if (inicio == -1) {
+        return false;
+    }
+
+    for (long i = inicio; i < inicio + n; i++) {
+        disco[i] = a.id;
+        a.bloques.push_back(i);
     }
 
     return true;
@@ -92,7 +139,21 @@ int main() {
 
     vector<Archivo> archivos;
 
-    // cuento los libres, al inicio deberian ser todos
+        // prueba temp
+    srand(time(NULL));
+
+    for (int i = 0; i < 3; i++) {
+        Archivo temp = crear_archivo(p, i);
+        long n = bloques_necesarios(temp.tamano_kb, p.bloque_kb);
+
+        if (asignar_contigua(disco, temp, n)) {
+            archivos.push_back(temp);
+        } else {
+            cout << "No cupo el archivo " << temp.id << endl;
+        }
+    }
+
+    // cuentar libres
     long libres = 0;
     for (auto b : disco) {
         if (b == -1) {
@@ -109,6 +170,8 @@ int main() {
         }
         cout << endl;
     }
+
+
 
     return 0;
 }
