@@ -178,6 +178,22 @@ bool asignar_indexada(vector<int> &disco, Archivo &a, long n_datos, long n_indic
     return true;
 }
 
+// mira el mecanismo del usuario y asigna, false si no cupo
+bool asignar(Parametros &p, vector<int> &disco, Archivo &a) {
+    if (p.mecanismo == "contigua") {
+        long n = bloques_necesarios(a.tamano_kb, p.bloque_kb);
+        return asignar_contigua(disco, a, n);
+    }
+    if (p.mecanismo == "enlazada") {
+        long n = bloques_necesarios_enlazada(a.tamano_kb, p.bloque_kb);
+        return asignar_enlazada(disco, a, n);
+    }
+
+    long datos = bloques_necesarios(a.tamano_kb, p.bloque_kb);
+    long indices = bloques_indice_necesarios(datos, p.bloque_kb);
+    return asignar_indexada(disco, a, datos, indices);
+}
+
 int main() {
     Parametros p;
 
@@ -213,18 +229,14 @@ int main() {
     disco[3] = 99;
     disco[10] = 99;
 
+
+    //prueba de 3 archivos
     for (int i = 0; i < 3; i++) {
         Archivo temp = crear_archivo(p, i);
-        long datos = bloques_necesarios(temp.tamano_kb, p.bloque_kb);
-        long indices = bloques_indice_necesarios(datos, p.bloque_kb);
 
-        if (asignar_indexada(disco, temp, datos, indices)) {
+        if (asignar(p, disco, temp)) {
             archivos.push_back(temp);
-            cout << "Archivo " << temp.id << "( indexada): "<<": bloque indice:";
-            for (auto b : temp.indices) {
-                cout << " " << b;
-            }
-            cout << endl;
+            cout << "Archivo " << temp.id << " (" << p.mecanismo << "): " << temp.tamano_kb << " KB" << endl;
         } else {
             cout << "No cupo el archivo " << temp.id << endl;
         }
@@ -241,7 +253,14 @@ int main() {
     cout << "Bloques totales: " << total_bloques << ", libres: " << libres << endl;
 
     for (const auto &a : archivos) {
-        cout << "Archivo " << a.id << ": " << a.tamano_kb << " KB, bloques:";
+        cout << "Archivo " << a.id << ": " << a.tamano_kb << " KB";
+        if (!a.indices.empty()) {
+            cout << ", indice:";
+            for (auto b : a.indices) {
+                cout << " " << b;
+            }
+        }
+        cout << ", bloques:";
         for (auto b : a.bloques) {
             cout << " " << b;
         }
