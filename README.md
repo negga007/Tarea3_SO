@@ -1,1 +1,43 @@
-# Tarea3_SO
+# Tarea 3 - Simulación de asignación de archivos en disco
+
+Sistemas Operativos, UDP, ignacio espinoza
+
+## Compilar y ejecutar
+
+    g++ -Wall -Wextra -std=c++17 -o tarea3 main.cpp -lpthread
+    ./tarea3
+## Modos y parámetros
+
+Al iniciar pide un modo:
+
+- 0: ingreso manual. Pide tamaño del disco (MB), tamaño de bloque (KB), mecanismo (contigua, enlazada o indexada) y tamaño mínimo y máximo de los archivos (KB).
+- 1, 2 o 3: modos de prueba con datos fijos (disco de 10 MB, bloque de 4 KB, archivos de 100 a 500 KB) y el mecanismo contigua, enlazada o indexada respectivamente. usado para pruebas
+
+En el modo manual se valida que disco y bloque sean mayores a 0, que el bloque quepa en el disco, que el mecanismo sea uno de los tres, que el rango de archivos sea válido y que el archivo más grande quepa en el disco.
+
+## Cómo funciona
+
+- El disco es un vector de bloques: -1 es libre y cualquier otro valor es el id del archivo dueño.
+- Cada archivo tiene una ficha con su id, tamaño, bloques de datos y bloques índice, así siempre se sabe qué bloques usa y dónde están.
+- Un hilo crea un archivo de tamaño aleatorio (dentro del rango) cada 2 segundos.
+- Desde los 30 segundos, un hilo elimina un archivo al azar cada 5 segundos y libera sus bloques, y otro hilo accede a una posición al azar de un archivo al azar cada 5 segundos. El acceso muestra el bloque lógico, el bloque físico, los accesos necesarios y la fragmentación externa.
+- Un mutex protege el disco y la tabla de archivos entre los hilos.
+- La simulación termina cuando no cabe un archivo nuevo: porque el disco está lleno o, en contigua, porque hay bloques libres pero ningún hueco seguido suficiente.
+- Al final muestra el estado del disco y las estadísticas: utilización, archivos creados y eliminados, fragmentación externa y promedio de accesos.
+
+## Decisiones de diseño
+
+- El enunciado no dice la unidad de los tamaños de archivo, se ingresan en KB.
+- El total de bloques del disco es la división entera (un bloque incompleto no existe). Los bloques de un archivo se redondean hacia arriba.
+- Contigua: primer ajuste, el primer hueco de bloques seguidos que alcance.
+- Enlazada: cada bloque guarda un puntero de 4 bytes (el enunciado no dice el tamaño), así que guarda 4 bytes menos de datos y un archivo puede usar un bloque más que en contigua. Toma los primeros bloques libres, estén juntos o no.
+- Indexada: los punteros van en bloques índice aparte. Cada bloque índice guarda (tamaño del bloque en bytes / 4) punteros; con bloque de 4 KB son 1024 punteros, suficientes para archivos de hasta 4 MB. Si un archivo necesita más, usa varios bloques índice.
+- Posición de acceso: un desplazamiento en KB dentro del archivo.
+- Costo de acceso: contigua 1; enlazada bloque lógico + 1 (se recorre la cadena desde el primer bloque); indexada 2 (bloque índice y bloque de datos), suponiendo que la tabla de archivos conoce los bloques índice de cada archivo.
+- Fragmentación externa = (bloques libres - hueco libre más grande) / bloques libres x 100. Se calcula igual en los tres mecanismos, pero solo en contigua impide asignar un archivo.
+- Utilización = bloques ocupados / bloques totales x 100.
+
+## Limitación conocida
+- Los campos numéricos se leen como enteros. Si se escribe un decimal (por ejemplo 4.5), se lee la parte entera y el resto (.5) se lee en el campo siguiente. Casi siempre la validación lo rechaza y el programa termina con un mensaje de error, pero si el decimal va en el último campo (tamaño máximo de archivo) o en el modo, se acepta y se trunca (500.5 queda en 500).
+- El mecanismo distingue mayúsculas: hay que escribirlo en minúsculas (contigua, enlazada o indexada).
+## Video
