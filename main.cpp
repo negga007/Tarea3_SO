@@ -32,6 +32,8 @@ pthread_mutex_t cerrojo = PTHREAD_MUTEX_INITIALIZER;
 bool terminar = false;
 int siguiente_id = 0;
 int eliminados = 0;
+long total_accesos = 0;
+long cant_accesos = 0;
 
 // pregunta los 5 datos
 void leer_parametros(Parametros &p) {
@@ -327,6 +329,42 @@ void* hilo_eliminacion(void *) {
     return NULL;
 }
 
+// desde los 30 seg accede a una posicion al azar de un archivo al azar y espera 5 seg
+void* hilo_acceso(void *) {
+    esperar(30);
+
+    while (!terminar) {
+        pthread_mutex_lock(&cerrojo);
+
+        if (!archivos.empty()) {
+            const Archivo &a = archivos[rand() % archivos.size()];
+            long pos_kb = rand() % a.tamano_kb;
+            long logico = pos_kb / p.bloque_kb;
+            long accesos = 1;
+
+            if (p.mecanismo == "enlazada") {
+                long util_bytes = p.bloque_kb * 1024 - TAM_PUNTERO;
+
+                logico = pos_kb * 1024 / util_bytes;
+                accesos = logico + 1;
+            }
+            if (p.mecanismo == "indexada") {
+                accesos = 2;
+            }
+
+            total_accesos += accesos;
+            cant_accesos++;
+            cout << "Acceso: archivo " << a.id << ", posicion " << pos_kb << " KB -> bloque logico "
+                 << logico << ", bloque fisico " << a.bloques[logico] << ", accesos: " << accesos << endl;
+        }
+        pthread_mutex_unlock(&cerrojo);
+
+        esperar(5);
+    }
+
+    return NULL;
+}
+
 // crea un archivo cada 2 seg
 void* hilo_creacion(void *) {
     while (!terminar) {
@@ -352,19 +390,32 @@ void* hilo_creacion(void *) {
 
 int main() {
 
-    bool flojera = false;
-    cout << "estas con flojera? (1=si, 0=no): ";
-    cin >> flojera;
+        int opcion = -1;
 
-    // datos de pruea fijos ya que de a uno de lata
-    if (flojera) {
+    // pregunta hasta que ponga una opcion valida
+    while (opcion < 0 || opcion > 3) {
+        cout << "modo (0=manual, 1=contigua, 2=enlazada, 3=indexada): ";
+        cin >> opcion;
+    }
+
+    if (opcion == 0) {
+        leer_parametros(p);
+    } else {
+        // datos de prueba fijos, solo cambia el mecanismo
         p.disco_mb = 10;
         p.bloque_kb = 4;
-        p.mecanismo = "contigua";
         p.archivo_min_kb = 100;
         p.archivo_max_kb = 500;
-    } else {
-        leer_parametros(p);
+
+        if (opcion == 1) {
+            p.mecanismo = "contigua";
+        }
+        if (opcion == 2) {
+            p.mecanismo = "enlazada";
+        }
+        if (opcion == 3) {
+            p.mecanismo = "indexada";
+        }
     }
 
     if (!validar_parametros(p)) {
@@ -382,10 +433,15 @@ int main() {
 
     pthread_t creador;
     pthread_t eliminador;
+    pthread_t lector;
+
     pthread_create(&creador, NULL, hilo_creacion, NULL);
     pthread_create(&eliminador, NULL, hilo_eliminacion, NULL);
+    pthread_create(&lector, NULL, hilo_acceso, NULL);
+
     pthread_join(creador, NULL);
     pthread_join(eliminador, NULL);
+    pthread_join(lector, NULL);
 
 
     mostrar_estado();
