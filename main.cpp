@@ -219,44 +219,39 @@ long contar_libres() {
     return libres;
 }
 
-// imprime un rango tipo 11-14, o un solo bloque
-void imprimir_rango(int inicio, int fin) {
-    if (inicio == fin) {
-        cout << " " << inicio;
-    } else {
-        cout << " " << inicio << "-" << fin;
-    }
-}
+// fragmentacion externa en %, lo libre q no esta en el hueco mas grande
+long fragmentacion_externa() {
+    long libres = 0;
+    long seguidos = 0;
+    long mayor_hueco = 0;
 
-// imprime la lista como rangos, 11 12 13 14 sale como 11-14
-void imprimir_rangos(const vector<int> &lista) {
-    if (lista.empty()) {
-        cout << " ninguno";
-        return;
-    }
-
-    int inicio = lista[0];
-    int anterior = lista[0];
-
-    for (auto b : lista) {
-        if (b != anterior && b != anterior + 1) {
-            imprimir_rango(inicio, anterior);
-            inicio = b;
+    for (auto b : disco) {
+        if (b == -1) {
+            libres++;
+            seguidos++;
+            if (seguidos > mayor_hueco) {
+                mayor_hueco = seguidos;
+            }
+        } else {
+            seguidos = 0;
         }
-        anterior = b;
     }
-    imprimir_rango(inicio, anterior);
+    if (libres == 0) {
+        return 0;
+    }
+
+    return 100 * (libres - mayor_hueco) / libres;
 }
 
 // sapear el disco
 void mostrar_estado() {
-    vector<int> libres;
+    long libres = 0;
     long seguidos = 0;
     long mayor_hueco = 0;
 
-    for (long i = 0; i < (long)disco.size(); i++) {
-        if (disco[i] == -1) {
-            libres.push_back(i);
+    for (auto b : disco) {
+        if (b == -1) {
+            libres++;
             seguidos++;
             if (seguidos > mayor_hueco) {
                 mayor_hueco = seguidos;
@@ -268,26 +263,20 @@ void mostrar_estado() {
 
     cout << "---- estado del disco ----" << endl;
     cout << "Bloques totales: " << disco.size() << " (de " << p.bloque_kb << " KB)" << endl;
-    cout << "Bloques ocupados: " << disco.size() - libres.size() << endl;
-    cout << "Bloques libres: " << libres.size() << ", el hueco libre mas grande es de " << mayor_hueco << endl;
-    cout << "Libres en:";
-    imprimir_rangos(libres);
-    cout << endl;
-
+    cout << "Bloques ocupados: " << (long)disco.size() - libres << endl;
+    cout << "Bloques libres: " << libres << ", el hueco libre mas grande es de " << mayor_hueco << endl;
     cout << "Archivos en el disco: " << archivos.size() << endl;
+
     for (const auto &a : archivos) {
         long usados = a.bloques.size() + a.indices.size();
 
         cout << "Archivo " << a.id << ": " << a.tamano_kb << " KB, usa " << usados
-             << " bloques (" << usados * p.bloque_kb << " KB en disco)" << endl;
-        cout << "   datos:";
-        imprimir_rangos(a.bloques);
-        cout << endl;
+             << " bloques (" << usados * p.bloque_kb << " KB en disco), primer bloque "
+             << a.bloques.front() << ", ultimo " << a.bloques.back();
         if (!a.indices.empty()) {
-            cout << "   indice:";
-            imprimir_rangos(a.indices);
-            cout << endl;
+            cout << ", indice " << a.indices[0];
         }
+        cout << endl;
     }
 }
 
@@ -355,7 +344,8 @@ void* hilo_acceso(void *) {
             total_accesos += accesos;
             cant_accesos++;
             cout << "Acceso: archivo " << a.id << ", posicion " << pos_kb << " KB -> bloque logico "
-                 << logico << ", bloque fisico " << a.bloques[logico] << ", accesos: " << accesos << endl;
+                 << logico << ", bloque fisico " << a.bloques[logico] << ", accesos: " << accesos
+                 << " | frag. externa: " << fragmentacion_externa() << "%" << endl;
         }
         pthread_mutex_unlock(&cerrojo);
 
@@ -377,9 +367,15 @@ void* hilo_creacion(void *) {
             archivos.push_back(temp);
             cout << "Archivo " << temp.id << " creado (" << temp.tamano_kb << " KB, usa "
                  << temp.bloques.size() + temp.indices.size() << " bloques) | libres: "
-                 << contar_libres() << " de " << disco.size() << endl;            siguiente_id++;
+                 << contar_libres() << " de " << disco.size() << endl;
+            siguiente_id++;
         } else {
-            cout << "No cupo el archivo " << temp.id << ", fin" << endl;
+            // contigua: si habia libres suficientes, fue fragmentacion
+            if (p.mecanismo == "contigua" && contar_libres() >= bloques_necesarios(temp.tamano_kb, p.bloque_kb)) {
+                cout << "No cupo el archivo " << temp.id << ": hay espacio pero fragmentado, fin" << endl;
+            } else {
+                cout << "No cupo el archivo " << temp.id << ": disco lleno, fin" << endl;
+            }
             terminar = true;
         }
         pthread_mutex_unlock(&cerrojo);
@@ -390,12 +386,17 @@ void* hilo_creacion(void *) {
 
 int main() {
 
-        int opcion = -1;
-
+    int opcion = -1;
+    bool ok = false;
     // pregunta hasta que ponga una opcion valida
-    while (opcion < 0 || opcion > 3) {
+    while (ok == false) {
         cout << "modo (0=manual, 1=contigua, 2=enlazada, 3=indexada): ";
         cin >> opcion;
+        if(opcion >= 0 && opcion <= 3) {
+            ok = true;
+        } else {
+            cout << "opcion invalida" << endl;
+        }
     }
 
     if (opcion == 0) {
@@ -445,7 +446,20 @@ int main() {
 
 
     mostrar_estado();
-    cout << "Creados: " << siguiente_id << ", eliminados: " << eliminados << endl;
+
+    long libres = contar_libres();
+    long total = disco.size();
+
+    cout << "---- estadisticas ----" << endl;
+    cout << "Utilizacion del disco: " << (total - libres) * 100 / total << "%" << endl;
+    cout << "Archivos creados: " << siguiente_id << ", eliminados: " << eliminados << endl;
+    cout << "Fragmentacion externa: " << fragmentacion_externa() << "%" << endl;
+    if (cant_accesos > 0) {
+        cout << "Promedio de accesos: " << (double)total_accesos / cant_accesos
+             << " (" << cant_accesos << " accesos)" << endl;
+    } else {
+        cout << "No hubo accesos" << endl;
+    }
 
     return 0;
 }
