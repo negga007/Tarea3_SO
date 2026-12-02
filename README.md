@@ -25,6 +25,21 @@ En el modo manual se valida que disco y bloque sean mayores a 0, que el bloque q
 - La simulación termina cuando no cabe un archivo nuevo: porque el disco está lleno o, en contigua, porque hay bloques libres pero ningún hueco seguido suficiente.
 - Al final muestra el estado del disco y las estadísticas: utilización, archivos creados y eliminados, fragmentación externa y promedio de accesos.
 
+## Funciones implementadas
+
+- `leer_parametros` y `validar_parametros`: leen por entrada estándar los parámetros del programa y verifican que los tamaños, el rango de archivos y el mecanismo sean válidos.
+- `crear_archivo`: crea un archivo con un tamaño aleatorio dentro del rango definido.
+- `bloques_necesarios`, `bloques_necesarios_enlazada` y `bloques_indice_necesarios`: calculan cuántos bloques de datos e índice requiere un archivo según el mecanismo, descontando el espacio de los punteros (4 bytes).
+- `buscar_hueco` y `asignar_contigua`: buscan el primer hueco de bloques contiguos suficiente (primer ajuste) y lo asignan al archivo.
+- `asignar_enlazada`: asigna los primeros bloques libres del disco para la asignación enlazada.
+- `asignar_indexada`: asigna primero los bloques índice y luego los bloques de datos en los primeros bloques libres disponibles.
+- `asignar`: llama a la función de asignación que corresponde según el mecanismo elegido.
+- `contar_libres` y `fragmentacion_externa`: cuentan los bloques disponibles y calculan el porcentaje de fragmentación externa del disco.
+- `mostrar_estado`: muestra el resumen del disco y los bloques ocupados por cada archivo activo.
+- `esperar`: espera la cantidad de segundos indicada revisando cada segundo si la simulación terminó para cortar los hilos a tiempo.
+- `hilo_creacion`, `hilo_eliminacion` y `hilo_acceso`: hilos encargados de crear archivos cada 2 segundos y, desde los 30 segundos, eliminar un archivo al azar y simular accesos cada 5 segundos protegiendo los datos con un mutex.
+- `main`: gestiona la selección de modo, inicializa el disco, ejecuta y espera a los hilos, y muestra las estadísticas finales.
+
 ## Decisiones de diseño
 
 - El enunciado no dice la unidad de los tamaños de archivo, se ingresan en KB.
