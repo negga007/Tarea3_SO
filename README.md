@@ -56,3 +56,4 @@ En el modo manual se valida que disco y bloque sean mayores a 0, que el bloque q
 - Los campos numéricos se leen como enteros. Si se escribe un decimal (por ejemplo 4.5), se lee la parte entera y el resto (.5) se lee en el campo siguiente. Casi siempre la validación lo rechaza y el programa termina con un mensaje de error, pero si el decimal va en el último campo (tamaño máximo de archivo) o en el modo, se acepta y se trunca (500.5 queda en 500).
 - El mecanismo distingue mayúsculas: hay que escribirlo en minúsculas (contigua, enlazada o indexada).
 ## Video
+https://www.youtube.com/watch?v=aDaZ3lVpbXk
