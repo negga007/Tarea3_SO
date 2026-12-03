@@ -57,3 +57,4 @@ En el modo manual se valida que disco y bloque sean mayores a 0, que el bloque q
 - El mecanismo distingue mayúsculas: hay que escribirlo en minúsculas (contigua, enlazada o indexada).
 ## Video
 https://www.youtube.com/watch?v=aDaZ3lVpbXk
+https://drive.google.com/file/d/14gU1WtXuQP0KTffP_NC84H3PwN3GjgVp/view?usp=sharing
